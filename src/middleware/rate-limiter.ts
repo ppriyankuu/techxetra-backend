@@ -7,7 +7,7 @@ interface RateLimitRecord {
   resetAt: number;
 }
 
-export function createRateLimiter(options: { windowMs: number; max: number; message?: string }) {
+export function createRateLimiter(options: { windowMs: number; max: number; message?: string; key?: (req: Request) => string }) {
   const store = new Map<string, RateLimitRecord>();
 
   // Periodically clean up expired entries
@@ -27,16 +27,18 @@ export function createRateLimiter(options: { windowMs: number; max: number; mess
       return next();
     }
 
-    const ip =
-      (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() ||
-      req.ip ||
-      '127.0.0.1';
-    const key = `${req.baseUrl || ''}${req.path}:${ip}`;
+    // One store per policy, shared across route aliases.
+    const key = options.key?.(req) ?? req.ip ?? req.socket.remoteAddress ?? 'unknown';
     const now = Date.now();
 
     const record = store.get(key);
 
-    if (!record || now > record.resetAt) {
+    if (!record && store.size >= 50000) {
+      sendError(res, 'RATE_LIMIT_EXCEEDED', 'Please try again later.', 429);
+      return;
+    }
+
+    if (!record || now >= record.resetAt) {
       store.set(key, { count: 1, resetAt: now + options.windowMs });
       return next();
     }
@@ -57,6 +59,14 @@ export function createRateLimiter(options: { windowMs: number; max: number; mess
     next();
   };
 }
+
+export const apiRateLimiter = createRateLimiter({ windowMs: 60000, max: 600 });
+
+export const loginRateLimiter = createRateLimiter({
+  windowMs: 15 * 60000,
+  max: 10,
+  key: req => req.body.email.trim().toLowerCase(),
+});
 
 export const authRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000, // 15 minutes

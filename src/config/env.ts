@@ -27,7 +27,14 @@ export const envSchema = z.object({
     )
     : z.string().min(1).default('dummy-google-client-id'),
 
-  FRONTEND_ORIGIN: z.string().default('*'),
+  FRONTEND_ORIGIN: z.string().default(isProduction ? '' : 'http://localhost:3000')
+    .refine(value => {
+      try {
+        const url = new URL(value);
+        return ['http:', 'https:'].includes(url.protocol) && value.replace(/\/$/, '') === url.origin;
+      } catch { return false; }
+    }, 'Set FRONTEND_ORIGIN to a single frontend origin'),
+  TRUSTED_PROXIES: z.string().default(''),
 
   TICKET_HMAC_SECRET: isProduction
     ? requiredSecret('TICKET_HMAC_SECRET')
