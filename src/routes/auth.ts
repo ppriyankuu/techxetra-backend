@@ -21,13 +21,13 @@ import {
 import { verifyGoogleIdToken, resolveGoogleUser } from '../services/google-auth.service';
 import { validate } from '../middleware/validate';
 import { optionalAuth } from '../middleware/auth';
-import { authRateLimiter } from '../middleware/rate-limiter';
+import { authRateLimiter, loginRateLimiter } from '../middleware/rate-limiter';
 
 export const authRouter = Router();
 
 const registerSchema = z
   .object({
-    email: z.string().email(),
+    email: z.string().email().max(254),
     password: z.string().min(8, 'Password must be at least 8 characters long'),
     name: z.string().min(2, 'Name must be at least 2 characters long').optional(),
     displayName: z.string().min(2).optional(),
@@ -36,7 +36,7 @@ const registerSchema = z
 
 const loginSchema = z
   .object({
-    email: z.string().email(),
+    email: z.string().email().max(254),
     password: z.string().min(1, 'Password is required'),
   })
   .strict();
@@ -108,6 +108,7 @@ authRouter.post(
   '/auth/login',
   authRateLimiter,
   validate({ body: loginSchema }),
+  loginRateLimiter,
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const email = req.body.email.trim().toLowerCase();

@@ -1,4 +1,5 @@
 import express, { Express, Request, Response } from 'express';
+import { apiRateLimiter } from './middleware/rate-limiter';
 import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -30,6 +31,9 @@ import { sendError } from './common/response';
 
 export const app: Express = express();
 
+const proxies = env.TRUSTED_PROXIES.split(',').map(value => value.trim()).filter(Boolean);
+if (proxies.length) app.set('trust proxy', proxies);
+
 // Security HTTP headers
 app.use(
   helmet({
@@ -43,10 +47,10 @@ app.use(
   })
 );
 
-// CORS configuration - Allows requests from all origins with credentials support
+app.use(apiRateLimiter);
 app.use(
   cors({
-    origin: (origin, callback) => callback(null, true),
+    origin: (origin, callback) => callback(null, origin === new URL(env.FRONTEND_ORIGIN).origin),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
@@ -65,8 +69,8 @@ app.use(
 );
 
 // Body parsers & Cookie parser
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(express.json({ limit: '1mb', inflate: false }));
+app.use(express.urlencoded({ extended: true, limit: '1mb', inflate: false }));
 app.use(cookieParser());
 
 // Request tracing middleware

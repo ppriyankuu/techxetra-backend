@@ -45,17 +45,9 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
     return;
   }
 
-  // If an Origin or Referer header was provided, validate only if a specific origin is enforced
-  if (origin && env.FRONTEND_ORIGIN && env.FRONTEND_ORIGIN !== '*' && env.FRONTEND_ORIGIN !== 'all') {
-    try {
-      const allowedOrigin = new URL(env.FRONTEND_ORIGIN).origin;
-      if (origin !== allowedOrigin) {
-        sendError(res, 'CSRF_ORIGIN_INVALID', 'Cross-origin request rejected', 403);
-        return;
-      }
-    } catch {
-      // If FRONTEND_ORIGIN is not a single valid URL, allow cross-origin
-    }
+  if (origin && origin !== new URL(env.FRONTEND_ORIGIN).origin) {
+    sendError(res, 'CSRF_ORIGIN_INVALID', 'Cross-origin request rejected', 403);
+    return;
   }
 
   next();
